@@ -1,0 +1,994 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<!-- Painel J.A.R.V.I.S. para o Safari antigo do iPad mini (iOS 9.3.5):
+     sem fontes externas, sem bibliotecas, JavaScript simples (ES5),
+     animações leves (só rotação/opacidade) para o chip A5.
+     O único recurso externo é a API de clima (Open-Meteo, com wttr.in de
+     reserva), buscada sozinha ao abrir e a cada 30 minutos.
+     Adicionado à Tela de Início, abre em tela cheia como um painel fixo. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<link rel="icon" href="data:,">
+<title>Painel Jarvis iPad mini</title>
+<style>
+  * { -webkit-box-sizing: border-box; box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    background-color: #02070d; color: #e8f6fa;
+    background-image:
+      radial-gradient(ellipse at 50% -10%, rgba(38,160,190,.30), rgba(0,0,0,0) 55%),
+      linear-gradient(rgba(87,215,232,.055) 1px, rgba(0,0,0,0) 1px),
+      linear-gradient(90deg, rgba(87,215,232,.055) 1px, rgba(0,0,0,0) 1px);
+    background-size: 100% 100%, 44px 44px, 44px 44px;
+    padding: 18px 18px 28px;
+    /* navegadores novos somam a barra inferior do aparelho; o Safari antigo ignora */
+    padding-bottom: calc(28px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    -webkit-text-size-adjust: 100%;
+  }
+  /* dia: o mesmo HUD, um tom acima; noite: quase preto e calmo */
+  body.day {
+    background-color: #0a2436;
+    background-image:
+      radial-gradient(ellipse at 50% -10%, rgba(87,215,232,.38), rgba(0,0,0,0) 58%),
+      linear-gradient(rgba(140,230,245,.09) 1px, rgba(0,0,0,0) 1px),
+      linear-gradient(90deg, rgba(140,230,245,.09) 1px, rgba(0,0,0,0) 1px);
+    background-size: 100% 100%, 44px 44px, 44px 44px;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+
+  /* ---------- inicialização ---------- */
+  #boot {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 50;
+    background-color: #02070d; color: #bfeef7; text-align: center;
+    -webkit-transition: opacity .45s ease; transition: opacity .45s ease;
+  }
+  #boot.done { opacity: 0; pointer-events: none; }
+  .boot-inner { position: absolute; top: 50%; left: 0; right: 0; margin-top: -150px; padding: 0 20px; }
+  .boot-ring {
+    width: 104px; height: 104px; margin: 0 auto 22px; border-radius: 50%;
+    border: 2px dashed rgba(87,215,232,.65);
+    border-top: 2px solid #d9a441;
+    -webkit-animation: spin 6s linear infinite; animation: spin 6s linear infinite;
+  }
+  .boot-name { font-size: 30px; font-weight: 200; letter-spacing: .42em; text-indent: .42em; color: #e8f6fa; }
+  #boot-lines { margin-top: 20px; font-size: 15px; font-weight: 300; line-height: 1.9; color: #8fc3d4; min-height: 86px; }
+  #boot-lines .ok { color: #57d7e8; }
+  #boot-final {
+    margin-top: 6px; font-size: 19px; font-weight: 600; letter-spacing: .3em; text-indent: .3em;
+    color: #57d7e8; opacity: 0;
+    -webkit-transition: opacity .3s ease; transition: opacity .3s ease;
+  }
+  #boot-final.show { opacity: 1; }
+
+  /* ---------- topo ---------- */
+  .topbar {
+    display: -webkit-flex; display: flex;
+    -webkit-justify-content: space-between; justify-content: space-between;
+    -webkit-align-items: center; align-items: center;
+    -webkit-flex-wrap: wrap; flex-wrap: wrap;
+  }
+  .brand { font-size: 15px; font-weight: 600; letter-spacing: .42em; color: #57d7e8; margin: 4px 0 2px; }
+  .brand .live {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: #57d7e8; margin-right: 12px; vertical-align: 1px;
+    -webkit-animation: pulse 2.4s ease-in-out infinite; animation: pulse 2.4s ease-in-out infinite;
+  }
+  .greeting { font-size: 24px; font-weight: 300; letter-spacing: .02em; margin: 2px 12px 4px 0; }
+  .greeting strong { font-weight: 600; color: #ffffff; }
+  .theme-btns { margin: 4px 0; }
+  .theme-btns button {
+    font-family: inherit; font-size: 15px; min-height: 44px; min-width: 44px;
+    padding: 10px 16px; margin-left: 8px; cursor: pointer;
+    background: rgba(10,32,48,.55); color: #9db8c4;
+    border: 1px solid rgba(87,215,232,.35); border-radius: 22px;
+  }
+  .theme-btns button.on { color: #02141c; background: #57d7e8; border-color: #57d7e8; font-weight: 600; }
+  .top-rule {
+    height: 1px; margin: 10px 0 2px;
+    background: linear-gradient(90deg, #d9a441 0, #57d7e8 140px, rgba(87,215,232,.12) 70%, rgba(0,0,0,0));
+  }
+
+  /* ---------- colunas e cartões HUD ---------- */
+  .cols {
+    display: -webkit-flex; display: flex;
+    -webkit-flex-wrap: wrap; flex-wrap: wrap;
+    margin: 10px -8px 0;
+  }
+  .col-main { -webkit-flex: 1 1 520px; flex: 1 1 520px; padding: 8px; min-width: 0; }
+  .col-side { -webkit-flex: 1 1 340px; flex: 1 1 340px; padding: 8px; min-width: 0; }
+  .card {
+    position: relative;
+    background: rgba(6,24,38,.82); border: 1px solid rgba(87,215,232,.28);
+    border-radius: 6px; padding: 22px 24px; margin-bottom: 16px;
+  }
+  body.day .card { background: rgba(12,44,64,.85); border-color: rgba(140,230,245,.4); }
+  /* cantos de mira */
+  .card:before, .card:after {
+    content: ""; position: absolute; width: 22px; height: 22px; pointer-events: none;
+  }
+  .card:before { top: -1px; left: -1px; border-top: 2px solid #57d7e8; border-left: 2px solid #57d7e8; }
+  .card:after { bottom: -1px; right: -1px; border-bottom: 2px solid #d9a441; border-right: 2px solid #d9a441; }
+  .card h2 {
+    font-size: 14px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase;
+    color: #57d7e8; margin: 0 0 14px;
+  }
+  .card h2:after {
+    content: ""; display: block; height: 1px; margin-top: 9px;
+    background: linear-gradient(90deg, rgba(87,215,232,.55), rgba(0,0,0,0) 75%);
+  }
+
+  /* ---------- relógio / reator ---------- */
+  .clock-card { text-align: center; padding: 28px 16px 22px; }
+  .ring { position: relative; width: 364px; height: 364px; margin: 0 auto; max-width: 88vw; }
+  .ring .glow {
+    position: absolute; top: 12%; left: 12%; width: 76%; height: 76%; border-radius: 50%;
+    background: radial-gradient(circle, rgba(87,215,232,.20), rgba(0,0,0,0) 68%);
+  }
+  .rotor { position: absolute; border-radius: 50%; pointer-events: none; }
+  .rotor-outer {
+    top: 0; left: 0; width: 100%; height: 100%;
+    border: 2px dashed rgba(87,215,232,.45);
+    -webkit-animation: spin 240s linear infinite; animation: spin 240s linear infinite;
+  }
+  .rotor-min {
+    top: 4.5%; left: 4.5%; width: 91%; height: 91%;
+    border: 1px solid rgba(87,215,232,.22); border-top: 2px solid #d9a441;
+    -webkit-animation: spin 60s linear infinite; animation: spin 60s linear infinite;
+  }
+  .rotor-ticks {
+    top: 9%; left: 9%; width: 82%; height: 82%;
+    border: 4px dotted rgba(87,215,232,.38);
+    -webkit-animation: spin-rev 180s linear infinite; animation: spin-rev 180s linear infinite;
+  }
+  .ring svg { position: absolute; top: 13%; left: 13%; width: 74%; height: 74%; display: block; }
+  .clock-face {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: -webkit-flex; display: flex;
+    -webkit-flex-direction: column; flex-direction: column;
+    -webkit-justify-content: center; justify-content: center;
+    -webkit-align-items: center; align-items: center;
+  }
+  .time { font-size: 80px; font-weight: 200; line-height: 1; letter-spacing: .01em; white-space: nowrap; color: #ffffff; }
+  .time .sec { font-size: 27px; font-weight: 300; color: #57d7e8; }
+  .dateline { font-size: 20px; font-weight: 300; margin-top: 10px; padding: 0 58px; line-height: 1.35; }
+  .dateline .wd { color: #d9a441; font-weight: 600; }
+  .subline { font-size: 14px; letter-spacing: .08em; color: #9db8c4; margin-top: 8px; }
+  .moment {
+    font-size: 19px; font-weight: 300; text-align: center;
+    margin: 20px auto 2px; max-width: 540px; line-height: 1.45;
+  }
+  .moment .dot { color: #d9a441; }
+
+  @-webkit-keyframes spin { from { -webkit-transform: rotate(0deg); } to { -webkit-transform: rotate(360deg); } }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @-webkit-keyframes spin-rev { from { -webkit-transform: rotate(360deg); } to { -webkit-transform: rotate(0deg); } }
+  @keyframes spin-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+  @-webkit-keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+  /* ---------- status do sistema ---------- */
+  .st-row {
+    display: -webkit-flex; display: flex;
+    -webkit-justify-content: space-between; justify-content: space-between;
+    -webkit-align-items: baseline; align-items: baseline;
+    -webkit-flex-wrap: wrap; flex-wrap: wrap;
+    padding: 9px 2px; border-bottom: 1px solid rgba(87,215,232,.14); font-size: 16px;
+  }
+  .st-row .k { font-size: 13px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: #8fc3d4; margin-right: 14px; }
+  .st-row .v { font-weight: 300; text-align: right; }
+  .st-dot {
+    display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    margin-right: 8px; vertical-align: 0;
+  }
+  .st-dot.ok { background: #57d7e8; -webkit-animation: pulse 2.4s ease-in-out infinite; animation: pulse 2.4s ease-in-out infinite; }
+  .st-dot.warn { background: #d9a441; }
+  .st-dot.off { background: #e86a5e; }
+  .voice-btn {
+    font-family: inherit; font-size: 17px; font-weight: 600; letter-spacing: .04em;
+    width: 100%; min-height: 52px; margin-top: 16px; padding: 13px 18px; cursor: pointer;
+    color: #02141c; background: #57d7e8; border: 1px solid #57d7e8; border-radius: 26px;
+  }
+  .voice-btn[disabled] { background: rgba(87,215,232,.18); color: #8fc3d4; border-color: rgba(87,215,232,.3); cursor: default; }
+  .voice-note { font-size: 13px; color: #7e9aa9; line-height: 1.55; margin: 10px 2px 0; }
+
+  /* ---------- clima ---------- */
+  .wx-now {
+    display: -webkit-flex; display: flex;
+    -webkit-align-items: center; align-items: center;
+    -webkit-flex-wrap: wrap; flex-wrap: wrap;
+  }
+  .wx-temp { font-size: 64px; font-weight: 200; line-height: 1; margin-right: 20px; color: #ffffff; white-space: nowrap; }
+  .wx-cond { font-size: 19px; font-weight: 300; line-height: 1.5; }
+  .wx-cond .place { font-weight: 600; }
+  .wx-meta { font-size: 15px; color: #9db8c4; margin-top: 4px; line-height: 1.55; }
+  .wx-days { margin-top: 16px; border-top: 1px solid rgba(87,215,232,.2); }
+  .wx-day {
+    display: -webkit-flex; display: flex;
+    -webkit-justify-content: space-between; justify-content: space-between;
+    -webkit-align-items: baseline; align-items: baseline;
+    padding: 10px 6px; border-bottom: 1px solid rgba(87,215,232,.12); font-size: 16px;
+  }
+  .wx-day .d { font-weight: 600; width: 92px; }
+  .wx-day .c { -webkit-flex: 1; flex: 1; font-weight: 300; padding: 0 8px; }
+  .wx-day .t { font-weight: 600; white-space: nowrap; }
+  .wx-day .t .lo { color: #9db8c4; font-weight: 300; }
+  .wx-day.today { background: rgba(87,215,232,.12); border-radius: 4px; }
+  .wx-stamp { font-size: 13px; color: #7e9aa9; margin-top: 12px; line-height: 1.5; }
+  .wx-warn { font-size: 14px; color: #d9a441; margin: 12px 0 0; line-height: 1.5; }
+
+  /* ---------- calendário ---------- */
+  .cal-head {
+    display: -webkit-flex; display: flex;
+    -webkit-justify-content: space-between; justify-content: space-between;
+    -webkit-align-items: center; align-items: center; margin-bottom: 10px;
+    -webkit-flex-wrap: wrap; flex-wrap: wrap;
+  }
+  .cal-title { font-size: 21px; font-weight: 300; margin-right: 10px; }
+  .cal-nav button {
+    font-family: inherit; font-size: 17px; min-height: 44px; min-width: 48px;
+    padding: 8px 14px; margin-left: 6px; cursor: pointer;
+    background: rgba(10,32,48,.55); color: #57d7e8;
+    border: 1px solid rgba(87,215,232,.35); border-radius: 10px;
+  }
+  table.cal { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.cal th {
+    font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    color: #7e9aa9; padding: 6px 0;
+  }
+  table.cal td { text-align: center; padding: 3px 0; }
+  table.cal td span {
+    display: inline-block; width: 42px; height: 42px; line-height: 42px;
+    font-size: 18px; font-weight: 300; border-radius: 50%;
+  }
+  table.cal td.other span { color: #48626f; }
+  table.cal td.today span { background: #57d7e8; color: #02141c; font-weight: 700; }
+  table.cal td.bday span { box-shadow: inset 0 0 0 2px #d9a441; }
+  .cal-legend { font-size: 13px; color: #7e9aa9; margin-top: 10px; }
+  .cal-legend .ringdot {
+    display: inline-block; width: 11px; height: 11px; border-radius: 50%;
+    border: 2px solid #d9a441; vertical-align: -1px; margin-right: 5px;
+  }
+
+  /* ---------- aniversários ---------- */
+  .bday-row {
+    display: -webkit-flex; display: flex;
+    -webkit-justify-content: space-between; justify-content: space-between;
+    -webkit-align-items: baseline; align-items: baseline;
+    padding: 11px 2px; border-bottom: 1px solid rgba(87,215,232,.12);
+  }
+  .bday-row:last-child { border-bottom: none; }
+  .bday-who { font-size: 19px; font-weight: 400; }
+  .bday-when { font-size: 15px; color: #9db8c4; text-align: right; }
+  .bday-when .count { display: block; color: #d9a441; font-weight: 600; font-size: 16px; }
+
+  /* ---------- instalação ---------- */
+  details.setup { margin-top: 4px; }
+  details.setup summary {
+    font-size: 17px; font-weight: 600; color: #57d7e8; cursor: pointer;
+    min-height: 44px; line-height: 44px; padding: 0 4px;
+  }
+  .setup-body { font-size: 16px; font-weight: 300; line-height: 1.65; padding: 4px 4px 8px; }
+  .setup-body ol { margin: 8px 0; padding-left: 24px; }
+  .setup-body li { margin-bottom: 8px; }
+  .setup-body strong { font-weight: 600; }
+  .setup-body .warn {
+    border: 1px solid rgba(217,164,65,.55); background: rgba(36,27,7,.65); border-radius: 6px;
+    padding: 12px 16px; margin-top: 14px;
+  }
+
+  /* paisagem do iPad (1024x768): tudo à vista sem rolar muito */
+  @media (min-width: 900px) and (max-height: 820px) {
+    body { padding-top: 12px; }
+    .ring { width: 312px; height: 312px; }
+    .time { font-size: 68px; }
+    .clock-card { padding: 20px 16px 16px; }
+    .moment { margin-top: 14px; font-size: 18px; }
+    .card { padding: 18px 20px; margin-bottom: 14px; }
+  }
+  @media (max-width: 640px) {
+    body { padding: 12px 12px 24px; }
+    .time { font-size: 58px; }
+    .time .sec { font-size: 21px; }
+    .ring { width: 276px; height: 276px; }
+    .dateline { font-size: 17px; padding: 0 42px; }
+    .subline { font-size: 11px; letter-spacing: .04em; padding: 0 36px; text-align: center; }
+    .cal-nav button { min-width: 44px; padding: 8px 10px; }
+    .card { padding: 18px 16px; }
+    table.cal td span { width: 38px; height: 38px; line-height: 38px; font-size: 16px; }
+    .greeting { font-size: 21px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { -webkit-animation: none !important; animation: none !important;
+        -webkit-transition: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div id="boot" aria-hidden="true">
+  <div class="boot-inner">
+    <div class="boot-ring"></div>
+    <div class="boot-name">J.A.R.V.I.S.</div>
+    <div id="boot-lines"></div>
+    <div id="boot-final">SISTEMAS ONLINE</div>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div class="topbar">
+    <div>
+      <p class="brand"><span class="live"></span>J.A.R.V.I.S.</p>
+      <p class="greeting" id="greeting">Olá, <strong>Senhor</strong></p>
+    </div>
+    <div class="theme-btns" role="group" aria-label="Tema do painel">
+      <button type="button" id="btn-auto" class="on">Automático</button><button type="button" id="btn-day">Dia</button><button type="button" id="btn-night">Noite</button>
+    </div>
+  </div>
+  <div class="top-rule"></div>
+
+  <div class="cols">
+    <div class="col-main">
+
+      <section class="card clock-card" aria-label="Relógio">
+        <div class="ring">
+          <div class="glow"></div>
+          <div class="rotor rotor-outer"></div>
+          <div class="rotor rotor-min" id="rotor-min"></div>
+          <div class="rotor rotor-ticks"></div>
+          <svg viewBox="0 0 300 300" aria-hidden="true">
+            <circle cx="150" cy="150" r="138" fill="none" stroke="rgba(87,215,232,.25)" stroke-width="3"/>
+            <circle id="day-arc" cx="150" cy="150" r="138" fill="none" stroke="#57d7e8" stroke-width="3"
+                    stroke-linecap="round" stroke-dasharray="867" stroke-dashoffset="867"
+                    transform="rotate(-90 150 150)"/>
+            <circle cx="150" cy="150" r="124" fill="none" stroke="#d9a441" stroke-width="1" opacity="0.45"/>
+          </svg>
+          <div class="clock-face">
+            <div class="time"><span id="hhmm">--:--</span><span class="sec" id="ss">:--</span></div>
+            <div class="dateline" id="dateline">&nbsp;</div>
+            <div class="subline" id="subline">&nbsp;</div>
+          </div>
+        </div>
+        <p class="moment" id="moment">&nbsp;</p>
+      </section>
+
+      <section class="card" aria-label="Clima em Leiria">
+        <h2>Clima · Leiria</h2>
+        <div id="wx-body">
+          <div class="wx-now">
+            <div class="wx-temp" id="wx-temp">--&deg;</div>
+            <div>
+              <div class="wx-cond"><span class="place">Leiria</span> &mdash; <span id="wx-cond">a consultar o clima&hellip;</span></div>
+              <div class="wx-meta" id="wx-meta">Um instante, Senhor.</div>
+            </div>
+          </div>
+          <div class="wx-days" id="wx-days"></div>
+          <p class="wx-warn" id="wx-warn" style="display:none"></p>
+          <p class="wx-stamp" id="wx-stamp">O clima renova sozinho a cada 30 minutos (fonte: Open-Meteo).</p>
+        </div>
+      </section>
+
+    </div>
+    <div class="col-side">
+
+      <section class="card" aria-label="Status do sistema">
+        <h2>Status do sistema</h2>
+        <div aria-live="polite">
+          <div class="st-row"><span class="k">Rede</span>
+            <span class="v"><span class="st-dot ok" id="st-net-dot"></span><span id="st-net">verificando&hellip;</span></span></div>
+          <div class="st-row"><span class="k">Clima</span>
+            <span class="v"><span class="st-dot warn" id="st-wx-dot"></span><span id="st-wx">buscando leitura&hellip;</span></span></div>
+          <div class="st-row"><span class="k">Calendário</span>
+            <span class="v"><span class="st-dot ok"></span><span id="st-cal">sincronizando&hellip;</span></span></div>
+          <div class="st-row"><span class="k">Tema</span>
+            <span class="v"><span class="st-dot ok"></span><span id="st-theme">automático</span></span></div>
+        </div>
+        <button type="button" class="voice-btn" id="btn-voice">Ativar voz</button>
+        <p class="voice-note" id="voice-note">Ao toque, falo a saudação, a hora e o resumo do clima.
+          Ouvir comandos, confesso, o Safari deste iPad não permite — para isso, continuo no seu iPhone, Senhor.</p>
+      </section>
+
+      <section class="card" aria-label="Calendário">
+        <div class="cal-head">
+          <div class="cal-title" id="cal-title">&nbsp;</div>
+          <div class="cal-nav">
+            <button type="button" id="cal-prev" aria-label="Mês anterior">&#8249;</button><button type="button" id="cal-today">Hoje</button><button type="button" id="cal-next" aria-label="Mês seguinte">&#8250;</button>
+          </div>
+        </div>
+        <table class="cal" id="cal-table" aria-label="Dias do mês"></table>
+        <p class="cal-legend"><span class="ringdot"></span>dia de aniversário</p>
+      </section>
+
+      <section class="card" aria-label="Próximos aniversários">
+        <h2>Próximos aniversários</h2>
+        <div id="bday-list"></div>
+      </section>
+
+    </div>
+  </div>
+
+  <details class="setup card">
+    <summary>Deixar fixo neste iPad — fazer uma vez só</summary>
+    <div class="setup-body">
+      <p>O painel se atualiza sozinho: relógio, data, clima, calendário, aniversários,
+        status e o tema dia/noite. O que o Jarvis não consegue fazer à distância é mexer
+        nos ajustes do aparelho — estes passos são no iPad, uma única vez:</p>
+      <ol>
+        <li>Abra esta página no <strong>Safari</strong> do iPad e toque em
+          <strong>Compartilhar &#8594; Adicionar à Tela de Início</strong>. Depois é só abrir
+          pelo ícone <strong>Jarvis</strong>: entra em tela cheia, sem barra do navegador.</li>
+        <li>Em <strong>Ajustes &#8594; Geral &#8594; Bloqueio Automático</strong>, escolha
+          <strong>Nunca</strong> — assim a tela não apaga sozinha.</li>
+        <li>Deixe o iPad <strong>ligado na tomada</strong>, com o brilho em torno da metade:
+          bateria antiga agradece e a tela dura mais.</li>
+        <li>Se quiser travar no painel: <strong>Ajustes &#8594; Geral &#8594; Acessibilidade
+          &#8594; Acesso Guiado</strong>, ative e defina um código. Com o painel aberto,
+          aperte o botão de Início três vezes para entrar; três vezes de novo para sair.</li>
+      </ol>
+      <p class="warn"><strong>Segurança:</strong> este iPad parou no iOS 9.3.5 e não recebe
+        mais correções. Ele serve bem como painel, porta-retratos, leitor e TVzinha —
+        mas não use nele banco, e-mail principal, compras nem senhas importantes.
+        Neste painel não há foto, plano nem dado sensível: só hora, data, clima e aniversários.</p>
+    </div>
+  </details>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var WEEKDAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira",
+                  "quinta-feira", "sexta-feira", "sábado"];
+  var MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho",
+                "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  /* Só dia e mês, sem nomes — nada sensível na parede. */
+  var BIRTHDAYS = [
+    { day: 14, month: 0 },
+    { day: 1,  month: 1 },
+    { day: 13, month: 2 },
+    { day: 25, month: 11 },
+    { day: 26, month: 11 }
+  ];
+
+  var themeMode = "auto"; /* auto | day | night */
+  var calYear = null, calMonth = null;
+  var lastDateKey = "";
+  var lastNetText = "", lastThemeText = "";
+  var wxSummary = "";      /* frase do clima para a voz */
+  var wxUpdatedLabel = ""; /* "21h05" da última leitura boa */
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function el(id) { return document.getElementById(id); }
+  function dateKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+
+  function greetingFor(h) {
+    if (h >= 6 && h < 12) { return "Bom dia"; }
+    if (h >= 12 && h < 19) { return "Boa tarde"; }
+    return "Boa noite";
+  }
+  function momentFor(h) {
+    if (h >= 5 && h < 8)   { return "Bom começo de dia, Senhor. Café primeiro; o resto, eu organizo."; }
+    if (h >= 8 && h < 12)  { return "Manhã em curso. Um passo de cada vez — como sempre, sem drama."; }
+    if (h >= 12 && h < 14) { return "Hora do almoço, Senhor. Até os sistemas fazem uma pausa."; }
+    if (h >= 14 && h < 18) { return "Tarde sob controle. Se algo sair do plano, o Senhor será o primeiro a saber."; }
+    if (h >= 18 && h < 21) { return "Fim do dia à vista. Hora de reduzir a marcha, Senhor."; }
+    if (h >= 21 && h < 23) { return "Noite tranquila por aqui. Amanhã tratamos do resto."; }
+    return "Hora de descansar, Senhor. Eu fico de vigia.";
+  }
+
+  /* ---------- status do sistema ---------- */
+  function setStatus(textId, dotId, text, dotClass) {
+    el(textId).textContent = text;
+    if (dotId) { el(dotId).className = "st-dot " + dotClass; }
+  }
+  function updateNetStatus() {
+    var online = navigator.onLine !== false;
+    var text = online ? "online" : "offline — modo local";
+    if (text === lastNetText) { return; }
+    lastNetText = text;
+    setStatus("st-net", "st-net-dot", text, online ? "ok" : "off");
+  }
+
+  function applyTheme(now) {
+    var h = now.getHours();
+    var day = themeMode === "day" || (themeMode === "auto" && h >= 7 && h < 19);
+    document.body.className = day ? "day" : "";
+    var arc = el("day-arc");
+    if (arc) { arc.setAttribute("stroke", day ? "#8ce6f5" : "#57d7e8"); }
+    el("btn-auto").className = themeMode === "auto" ? "on" : "";
+    el("btn-day").className = themeMode === "day" ? "on" : "";
+    el("btn-night").className = themeMode === "night" ? "on" : "";
+    var modeLabel = themeMode === "auto" ? "automático" :
+                    themeMode === "day" ? "dia (manual)" : "noite (manual)";
+    var text = modeLabel + " · " + (day ? "dia" : "noite");
+    if (text !== lastThemeText) {
+      lastThemeText = text;
+      el("st-theme").textContent = text;
+    }
+  }
+
+  function dayOfYear(d) {
+    var start = Date.UTC(d.getFullYear(), 0, 0);
+    var here = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+    return Math.round((here - start) / 86400000);
+  }
+  function isLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+
+  function renderClock(now) {
+    el("hhmm").textContent = pad(now.getHours()) + ":" + pad(now.getMinutes());
+    el("ss").textContent = ":" + pad(now.getSeconds());
+    el("greeting").innerHTML = greetingFor(now.getHours()) + ", <strong>Senhor</strong>.";
+    el("dateline").innerHTML =
+      '<span class="wd">' + WEEKDAYS[now.getDay()] + "</span><br>" +
+      now.getDate() + " de " + MONTHS[now.getMonth()] + " de " + now.getFullYear();
+    var doy = dayOfYear(now);
+    var total = isLeap(now.getFullYear()) ? 366 : 365;
+    var left = total - doy;
+    el("subline").textContent = "DIA " + doy + " DO ANO · " +
+      (left === 0 ? "ÚLTIMO DIA DO ANO" : left === 1 ? "FALTA 1 DIA" : "FALTAM " + left + " DIAS");
+    el("moment").innerHTML = '<span class="dot">&#9679;</span> ' + momentFor(now.getHours());
+    var frac = (now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()) / 86400;
+    var arc = el("day-arc");
+    if (arc) { arc.setAttribute("stroke-dashoffset", String(Math.round(867 * (1 - frac)))); }
+  }
+
+  function birthdayOn(day, month) {
+    for (var i = 0; i < BIRTHDAYS.length; i++) {
+      if (BIRTHDAYS[i].day === day && BIRTHDAYS[i].month === month) { return BIRTHDAYS[i]; }
+    }
+    return null;
+  }
+
+  function renderCalendar(now) {
+    if (calYear === null) { calYear = now.getFullYear(); calMonth = now.getMonth(); }
+    var mName = MONTHS[calMonth];
+    el("cal-title").textContent =
+      mName.charAt(0).toUpperCase() + mName.substring(1) + " de " + calYear;
+    var first = new Date(calYear, calMonth, 1);
+    var startOffset = (first.getDay() + 6) % 7; /* semana começa na segunda */
+    var daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    var daysInPrev = new Date(calYear, calMonth, 0).getDate();
+    var heads = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
+    var html = "<tr>";
+    var i, cell, dayNum, cellMonth, cellYear, cls, title;
+    for (i = 0; i < 7; i++) { html += "<th>" + heads[i] + "</th>"; }
+    html += "</tr>";
+    for (cell = 0; cell < 42; cell++) {
+      if (cell % 7 === 0) { html += "<tr>"; }
+      if (cell < startOffset) {
+        dayNum = daysInPrev - startOffset + cell + 1;
+        cellMonth = calMonth - 1; cellYear = calYear;
+        if (cellMonth < 0) { cellMonth = 11; cellYear--; }
+        cls = "other";
+      } else if (cell >= startOffset + daysInMonth) {
+        dayNum = cell - startOffset - daysInMonth + 1;
+        cellMonth = calMonth + 1; cellYear = calYear;
+        if (cellMonth > 11) { cellMonth = 0; cellYear++; }
+        cls = "other";
+      } else {
+        dayNum = cell - startOffset + 1;
+        cellMonth = calMonth; cellYear = calYear;
+        cls = "";
+      }
+      if (cellYear === now.getFullYear() && cellMonth === now.getMonth() && dayNum === now.getDate()) {
+        cls += " today";
+      }
+      var b = birthdayOn(dayNum, cellMonth);
+      title = "";
+      if (b) { cls += " bday"; title = ' title="Aniversário"'; }
+      html += '<td class="' + cls + '"' + title + "><span>" + dayNum + "</span></td>";
+      if (cell % 7 === 6) { html += "</tr>"; }
+      if (cell >= startOffset + daysInMonth && cell % 7 === 6) { break; }
+    }
+    el("cal-table").innerHTML = html;
+    el("st-cal").textContent = "sincronizado · " + pad(now.getDate()) + "/" +
+      pad(now.getMonth() + 1) + "/" + now.getFullYear();
+  }
+
+  function renderBirthdays(now) {
+    var todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    var list = [];
+    for (var i = 0; i < BIRTHDAYS.length; i++) {
+      var b = BIRTHDAYS[i];
+      var when = Date.UTC(now.getFullYear(), b.month, b.day);
+      if (when < todayUtc) { when = Date.UTC(now.getFullYear() + 1, b.month, b.day); }
+      list.push({ day: b.day, month: b.month,
+                  days: Math.round((when - todayUtc) / 86400000) });
+    }
+    list.sort(function (a, b2) { return a.days - b2.days; });
+    var html = "";
+    for (var j = 0; j < 3 && j < list.length; j++) {
+      var it = list[j];
+      var count = it.days === 0 ? "é hoje!" :
+                  it.days === 1 ? "é amanhã" : "em " + it.days + " dias";
+      html += '<div class="bday-row"><div class="bday-who">' + it.day + " de " +
+              MONTHS[it.month] + "</div>" +
+              '<div class="bday-when"><span class="count">' + count + "</span></div></div>";
+    }
+    el("bday-list").innerHTML = html;
+  }
+
+  /* ---------- clima automático: Open-Meteo via XMLHttpRequest (ES5) ----------
+     Busca ao abrir e a cada 30 minutos. Se falhar, aviso discreto e nova
+     tentativa no ciclo seguinte; relógio e calendário não dependem disto. */
+  var WX_URL = "https://api.open-meteo.com/v1/forecast?latitude=39.7436&longitude=-8.8071" +
+    "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
+    "&timezone=Europe%2FLisbon&forecast_days=5";
+  var wxHasData = false;
+  var wxFetching = false;
+  var wxSource = "Open-Meteo";
+
+  function wxCondition(code) {
+    if (code === 0) { return "céu limpo"; }
+    if (code === 1) { return "quase limpo"; }
+    if (code === 2) { return "parcialmente nublado"; }
+    if (code === 3) { return "muito nublado"; }
+    if (code === 45 || code === 48) { return "nevoeiro"; }
+    if (code >= 51 && code <= 57) { return "garoa"; }
+    if (code === 61 || code === 66) { return "chuva leve"; }
+    if (code === 63) { return "chuva"; }
+    if (code === 65 || code === 67) { return "chuva forte"; }
+    if (code >= 71 && code <= 77) { return "neve"; }
+    if (code === 80) { return "aguaceiros leves"; }
+    if (code === 81) { return "aguaceiros"; }
+    if (code === 82) { return "aguaceiros fortes"; }
+    if (code === 85 || code === 86) { return "aguaceiros de neve"; }
+    if (code >= 95) { return "trovoada"; }
+    return "tempo variável";
+  }
+  function wxCompass(deg) {
+    var dirs = ["norte", "nordeste", "leste", "sudeste",
+                "sul", "sudoeste", "oeste", "noroeste"];
+    return dirs[Math.round(deg / 45) % 8];
+  }
+  function wxHour(iso) { /* "2026-12-31T07:56" -> "7h56" */
+    if (!iso || iso.length < 16) { return ""; }
+    return parseInt(iso.substring(11, 13), 10) + "h" + iso.substring(14, 16);
+  }
+  function wxFail() {
+    var warn = el("wx-warn");
+    warn.textContent = wxHasData ?
+      "Não consegui renovar o clima agora, Senhor; fica a última leitura e tento de novo no próximo ciclo." :
+      "Clima indisponível no momento, Senhor; tento de novo automaticamente no próximo ciclo.";
+    warn.style.display = "block";
+    setStatus("st-wx", "st-wx-dot",
+      wxHasData ? "última leitura às " + wxUpdatedLabel + " — tentando renovar" :
+                  "sem leitura — nova tentativa automática",
+      "warn");
+    if (!wxHasData) {
+      el("wx-cond").textContent = "sem leitura por agora";
+      el("wx-meta").textContent = "O relógio e o calendário seguem certos, Senhor.";
+    }
+  }
+  function wxRender(data, source) {
+    var cur = data.current, daily = data.daily;
+    if (!cur || !daily || !daily.time || !daily.time.length) { return false; }
+    wxHasData = true;
+    if (source) { wxSource = source; }
+    el("wx-warn").style.display = "none";
+    el("wx-temp").textContent = Math.round(cur.temperature_2m) + "°";
+    el("wx-cond").textContent = wxCondition(cur.weather_code);
+    var meta = "Hoje: mín. " + Math.round(daily.temperature_2m_min[0]) +
+               "° · máx. " + Math.round(daily.temperature_2m_max[0]) + "°";
+    if (typeof cur.relative_humidity_2m === "number") {
+      meta += "<br>Umidade " + Math.round(cur.relative_humidity_2m) + "%";
+    }
+    if (typeof cur.wind_speed_10m === "number") {
+      meta += " · vento " +
+        (typeof cur.wind_direction_10m === "number" ?
+          wxCompass(cur.wind_direction_10m) + " " : "") +
+        Math.round(cur.wind_speed_10m) + " km/h";
+    }
+    if (daily.sunrise && daily.sunset) {
+      meta += "<br>Nascer do sol " + wxHour(daily.sunrise[0]) +
+              " · pôr do sol " + wxHour(daily.sunset[0]);
+    }
+    el("wx-meta").innerHTML = meta;
+    var shortDays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+    var todayKey = dateKey(new Date());
+    var html = "";
+    for (var i = 0; i < daily.time.length; i++) {
+      var parts = daily.time[i].split("-");
+      var d = new Date(parseInt(parts[0], 10),
+                       parseInt(parts[1], 10) - 1,
+                       parseInt(parts[2], 10));
+      var cond = wxCondition(daily.weather_code[i]);
+      cond = cond.charAt(0).toUpperCase() + cond.substring(1);
+      var prob = daily.precipitation_probability_max ?
+        daily.precipitation_probability_max[i] : null;
+      if (typeof prob === "number" && prob >= 10) {
+        cond += " · chuva " + prob + "%";
+      }
+      html += '<div class="wx-day' +
+        (daily.time[i] === todayKey ? " today" : "") + '">' +
+        '<span class="d">' + shortDays[d.getDay()] + " " +
+          pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "</span>" +
+        '<span class="c">' + cond + "</span>" +
+        '<span class="t">' + Math.round(daily.temperature_2m_max[i]) +
+          '° <span class="lo">/ ' +
+          Math.round(daily.temperature_2m_min[i]) + "°</span></span></div>";
+    }
+    el("wx-days").innerHTML = html;
+    var now = new Date();
+    wxUpdatedLabel = pad(now.getHours()) + "h" + pad(now.getMinutes());
+    el("wx-stamp").textContent = "Atualizado às " + wxUpdatedLabel +
+      " · fonte " + wxSource + " · renova sozinho a cada 30 minutos.";
+    setStatus("st-wx", "st-wx-dot", "atualizado às " + wxUpdatedLabel, "ok");
+    wxSummary = "Em Leiria, " + Math.round(cur.temperature_2m) + " graus, " +
+      wxCondition(cur.weather_code) + ". Hoje, mínima de " +
+      Math.round(daily.temperature_2m_min[0]) + " e máxima de " +
+      Math.round(daily.temperature_2m_max[0]) + " graus.";
+    var prob0 = daily.precipitation_probability_max ?
+      daily.precipitation_probability_max[0] : null;
+    if (typeof prob0 === "number" && prob0 >= 30) {
+      wxSummary += " Chance de chuva de " + prob0 + " por cento; guarda-chuva a postos, Senhor.";
+    }
+    return true;
+  }
+  function fetchWeather() {
+    if (wxFetching) { return; }
+    wxFetching = true;
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", WX_URL, true);
+    try { xhr.timeout = 15000; } catch (e) { /* Safari antigo: sem timeout */ }
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) { return; }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          if (wxRender(JSON.parse(xhr.responseText), "Open-Meteo")) {
+            wxFetching = false;
+            return;
+          }
+        } catch (err) { /* cai para a fonte reserva */ }
+      }
+      fetchWeatherFallback();
+    };
+    xhr.onerror = function () { fetchWeatherFallback(); };
+    xhr.ontimeout = function () { fetchWeatherFallback(); };
+    try { xhr.send(); }
+    catch (e2) { fetchWeatherFallback(); }
+  }
+  /* Fonte reserva (wttr.in), só se a principal falhar neste ciclo. */
+  function wxWwoCode(code) {
+    code = parseInt(code, 10);
+    if (code === 113) { return 0; }
+    if (code === 116) { return 2; }
+    if (code === 119 || code === 122) { return 3; }
+    if (code === 143 || code === 248 || code === 260) { return 45; }
+    if (code === 176 || code === 353) { return 80; }
+    if (code === 263 || code === 266 || code === 293 || code === 296) { return 61; }
+    if (code === 299 || code === 302 || code === 356) { return 63; }
+    if (code === 305 || code === 308 || code === 359) { return 65; }
+    if (code === 200 || code >= 386) { return 95; }
+    if (code >= 179 && code <= 377) { return 71; }
+    return 3;
+  }
+  function wxAmPm(t) { /* "07:56 AM" -> "07:56" */
+    if (!t) { return ""; }
+    var parts = t.split(" ");
+    var hm = parts[0].split(":");
+    var h = parseInt(hm[0], 10);
+    if (parts[1] === "PM" && h < 12) { h += 12; }
+    if (parts[1] === "AM" && h === 12) { h = 0; }
+    return pad(h) + ":" + hm[1];
+  }
+  function fetchWeatherFallback() {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "https://wttr.in/Leiria?format=j1", true);
+    try { xhr.timeout = 15000; } catch (e) { /* Safari antigo: sem timeout */ }
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) { return; }
+      wxFetching = false;
+      if (xhr.status < 200 || xhr.status >= 300) { wxFail(); return; }
+      try {
+        var data = JSON.parse(xhr.responseText);
+        var cur0 = data.current_condition[0];
+        var days = data.weather;
+        var daily = { time: [], weather_code: [], temperature_2m_max: [],
+                      temperature_2m_min: [], precipitation_probability_max: [],
+                      sunrise: [], sunset: [] };
+        for (var i = 0; i < days.length && i < 5; i++) {
+          var hourly = days[i].hourly || [];
+          var mid = hourly.length > 4 ? hourly[4] : hourly[hourly.length - 1];
+          var prob = null;
+          for (var j = 0; j < hourly.length; j++) {
+            var p = parseInt(hourly[j].chanceofrain, 10);
+            if (!isNaN(p) && (prob === null || p > prob)) { prob = p; }
+          }
+          daily.time.push(days[i].date);
+          daily.weather_code.push(wxWwoCode(mid ? mid.weatherCode : 122));
+          daily.temperature_2m_max.push(parseFloat(days[i].maxtempC));
+          daily.temperature_2m_min.push(parseFloat(days[i].mintempC));
+          daily.precipitation_probability_max.push(prob);
+          daily.sunrise.push(days[i].date + "T" +
+            wxAmPm(days[i].astronomy[0].sunrise));
+          daily.sunset.push(days[i].date + "T" +
+            wxAmPm(days[i].astronomy[0].sunset));
+        }
+        var normalized = {
+          current: {
+            temperature_2m: parseFloat(cur0.temp_C),
+            relative_humidity_2m: parseFloat(cur0.humidity),
+            weather_code: wxWwoCode(cur0.weatherCode),
+            wind_speed_10m: parseFloat(cur0.windspeedKmph),
+            wind_direction_10m: parseFloat(cur0.winddirDegree)
+          },
+          daily: daily
+        };
+        if (!wxRender(normalized, "wttr.in")) { wxFail(); }
+      } catch (err) {
+        wxFail();
+      }
+    };
+    xhr.onerror = function () { wxFetching = false; wxFail(); };
+    xhr.ontimeout = function () { wxFetching = false; wxFail(); };
+    try { xhr.send(); }
+    catch (e2) { wxFetching = false; wxFail(); }
+  }
+  if (window.addEventListener) {
+    /* voltou a internet: renova já, sem esperar o ciclo */
+    window.addEventListener("online", function () {
+      updateNetStatus(); fetchWeather();
+    }, false);
+    window.addEventListener("offline", updateNetStatus, false);
+  }
+
+  /* ---------- voz (ao toque; o iOS exige interação para áudio) ---------- */
+  var voiceSupported = ("speechSynthesis" in window) &&
+                       (typeof window.SpeechSynthesisUtterance === "function");
+  function pickVoice() {
+    try {
+      var voices = window.speechSynthesis.getVoices() || [];
+      var fallback = null;
+      for (var i = 0; i < voices.length; i++) {
+        var lang = (voices[i].lang || "").toLowerCase().replace("_", "-");
+        if (lang === "pt-br") { return voices[i]; }
+        if (!fallback && lang.indexOf("pt") === 0) { fallback = voices[i]; }
+      }
+      return fallback;
+    } catch (e) { return null; }
+  }
+  function speakBriefing() {
+    if (!voiceSupported) { return; }
+    var now = new Date();
+    var h = now.getHours(), m = now.getMinutes();
+    var text = greetingFor(h) + ", Senhor. São " + h +
+      (h === 1 ? " hora" : " horas") +
+      (m > 0 ? " e " + m + (m === 1 ? " minuto" : " minutos") : " em ponto") +
+      ", " + WEEKDAYS[now.getDay()] + ", " + now.getDate() + " de " +
+      MONTHS[now.getMonth()] + ". " +
+      (wxSummary || "O clima de Leiria ainda está sendo verificado.") +
+      " " + momentFor(h);
+    try {
+      window.speechSynthesis.cancel();
+      var utter = new window.SpeechSynthesisUtterance(text);
+      utter.lang = "pt-BR";
+      utter.rate = 0.96;
+      utter.pitch = 0.85;
+      var voice = pickVoice();
+      if (voice) { utter.voice = voice; }
+      var btn = el("btn-voice");
+      utter.onstart = function () { btn.textContent = "Falando… toque para repetir"; };
+      utter.onend = function () { btn.textContent = "Ouvir resumo de novo"; };
+      utter.onerror = function () { btn.textContent = "Ouvir resumo de novo"; };
+      window.speechSynthesis.speak(utter);
+      btn.textContent = "Ouvir resumo de novo";
+    } catch (e) {
+      el("voice-note").textContent =
+        "A voz não respondeu neste navegador, Senhor. O painel visual segue completo.";
+    }
+  }
+  if (!voiceSupported) {
+    var vBtn = el("btn-voice");
+    vBtn.disabled = true;
+    vBtn.textContent = "Voz indisponível neste navegador";
+  } else {
+    el("btn-voice").onclick = speakBriefing;
+    if (typeof window.speechSynthesis.getVoices === "function") {
+      window.speechSynthesis.getVoices(); /* aquece a lista de vozes */
+    }
+  }
+
+  /* ---------- sequência de inicialização (curta; toque dispensa) ---------- */
+  function runBoot() {
+    var boot = el("boot");
+    var reduced = false;
+    try {
+      reduced = window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch (e) { reduced = false; }
+    if (reduced) { boot.style.display = "none"; return; }
+    var online = navigator.onLine !== false;
+    var lines = [
+      "Verificando rede — " + (online ? '<span class="ok">online</span>' :
+                                        '<span class="ok">offline, modo local</span>'),
+      "Sincronizando calendário — <span class=\"ok\">ok</span>",
+      "Consultando o clima de Leiria…"
+    ];
+    var box = el("boot-lines");
+    var done = false;
+    function finish() {
+      if (done) { return; }
+      done = true;
+      boot.className = "done";
+      setTimeout(function () { boot.style.display = "none"; }, 500);
+    }
+    boot.onclick = finish;
+    for (var i = 0; i < lines.length; i++) {
+      (function (line, delay) {
+        setTimeout(function () {
+          if (!done) { box.innerHTML += line + "<br>"; }
+        }, delay);
+      })(lines[i], 180 + i * 320);
+    }
+    setTimeout(function () {
+      if (!done) {
+        el("boot-final").textContent = online ? "SISTEMAS ONLINE" : "MODO LOCAL ATIVO";
+        el("boot-final").className = "show";
+      }
+    }, 1180);
+    setTimeout(finish, 1650);
+  }
+
+  function tick() {
+    var now = new Date();
+    renderClock(now);
+    applyTheme(now);
+    updateNetStatus();
+    var key = dateKey(now);
+    if (key !== lastDateKey) { /* virou o dia: refaz calendário, aniversários e clima */
+      lastDateKey = key;
+      renderCalendar(now);
+      renderBirthdays(now);
+      fetchWeather();
+    }
+  }
+  if (document.addEventListener) {
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) { tick(); }
+    }, false);
+  }
+
+  el("btn-auto").onclick = function () { themeMode = "auto"; applyTheme(new Date()); };
+  el("btn-day").onclick = function () { themeMode = "day"; applyTheme(new Date()); };
+  el("btn-night").onclick = function () { themeMode = "night"; applyTheme(new Date()); };
+  el("cal-prev").onclick = function () {
+    calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; }
+    renderCalendar(new Date());
+  };
+  el("cal-next").onclick = function () {
+    calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; }
+    renderCalendar(new Date());
+  };
+  el("cal-today").onclick = function () {
+    var now = new Date(); calYear = now.getFullYear(); calMonth = now.getMonth();
+    renderCalendar(now);
+  };
+
+  /* anel dourado sincronizado com os segundos reais */
+  var startNow = new Date();
+  var rotorMin = el("rotor-min");
+  if (rotorMin) {
+    var delay = "-" + (startNow.getSeconds() + startNow.getMilliseconds() / 1000) + "s";
+    rotorMin.style.webkitAnimationDelay = delay;
+    rotorMin.style.animationDelay = delay;
+  }
+
+  tick();
+  runBoot();
+  setInterval(tick, 1000);
+  fetchWeather();
+  setInterval(fetchWeather, 30 * 60 * 1000);
+})();
+</script>
+</body>
+</html>
