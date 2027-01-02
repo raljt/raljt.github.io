@@ -1085,6 +1085,84 @@
     * { -webkit-animation: none !important; animation: none !important;
         -webkit-transition: none !important; transition: none !important; }
   }
+
+  /* ---------- preenchimento total + ajuste manual de tamanhos ----------
+     A altura real visível (window.innerHeight) é medida em JS e as
+     alturas são aplicadas em px: no Safari antigo, height:100% inclui
+     a área sob as barras e o flex-grow aninhado não estica os cartões
+     — daí a faixa morta no meio e a base cortada. Com px medidos, a
+     grade preenche a tela de ponta a ponta, sem vazio e sem corte.
+     Gutters uniformes de 10px; margem externa uniforme. */
+  @media (min-width: 641px) {
+    body { padding: 10px;
+      padding-bottom: calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); }
+    .topbar { padding: 0 5px; }
+    .top-rule { margin: 0 5px; }
+    #stage { margin: 10px 0; -webkit-flex: none; flex: none; }
+    .bottom { -webkit-flex: none; flex: none; }
+    .col { -webkit-flex: none; flex: none; }
+    .wx-card, .fx-card, .cal-card, .bday-card, .clock-card {
+      -webkit-flex: none; flex: none; }
+  }
+  /* conteúdo interno distribui o espaço ganho com respiro */
+  .fx-card > div:not(.glass-sheen) {
+    -webkit-flex: 1; flex: 1; min-height: 0;
+    display: -webkit-flex; display: flex;
+    -webkit-flex-direction: column; flex-direction: column;
+    -webkit-justify-content: space-around; justify-content: space-around;
+  }
+  .recado-card {
+    display: -webkit-flex; display: flex;
+    -webkit-flex-direction: column; flex-direction: column;
+  }
+  .recado-card > div:not(.glass-sheen) {
+    -webkit-flex: 1; flex: 1; min-height: 0;
+    display: -webkit-flex; display: flex;
+    -webkit-flex-direction: column; flex-direction: column;
+    -webkit-justify-content: center; justify-content: center;
+  }
+  .status-card {
+    display: -webkit-flex; display: flex;
+    -webkit-flex-direction: column; flex-direction: column;
+  }
+  .st-grid { -webkit-flex: 1; flex: 1; min-height: 0; }
+  .st-row { height: 50%;
+    display: -webkit-flex; display: flex;
+    -webkit-flex-direction: column; flex-direction: column;
+    -webkit-justify-content: center; justify-content: center; }
+  #focus-slot .card { height: auto !important; }
+  #focus-slot table.cal { height: auto !important; }
+  #focus-slot .st-row { height: auto; }
+  #focus-slot .fx-card > div:not(.glass-sheen) { -webkit-flex: none; flex: none; }
+
+  /* ---------- modo Ajustar: alças nas divisórias ---------- */
+  .top-btns button.adjust-btn { color: #f2cf8a; border-color: rgba(242,207,138,.55); font-weight: 600; }
+  .top-btns button.adjust-only { display: none; }
+  .top-btns button.adjust-only.on { color: #02141c; }
+  body.adjusting .top-btns button.adjust-only { display: inline-block; }
+  body.adjusting .top-btns button.adjust-hide { display: none; }
+  body.adjusting .card { outline: 1px dashed rgba(242,207,138,.4); outline-offset: -1px; }
+  .handle { position: absolute; z-index: 30; display: none;
+    -webkit-tap-highlight-color: rgba(0,0,0,0); }
+  body.adjusting .handle { display: block; }
+  .handle .grip {
+    position: absolute; border-radius: 999px;
+    background: linear-gradient(160deg, rgba(255,240,205,.95), rgba(242,207,138,.92) 55%, rgba(201,150,52,.95));
+    border: 1px solid rgba(255,246,221,.9);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -3px 6px rgba(120,82,14,.45),
+                0 6px 18px rgba(0,0,0,.5), 0 0 16px rgba(217,164,65,.45);
+    color: #2a1c02; font-size: 15px; font-weight: 700; text-align: center;
+  }
+  .handle.v { cursor: ew-resize; }
+  .handle.v .grip { width: 20px; height: 68px; left: 50%; top: 50%;
+    margin-left: -10px; margin-top: -34px; line-height: 68px; }
+  .handle.h { cursor: ns-resize; }
+  .handle.h .grip { width: 68px; height: 20px; left: 50%; top: 50%;
+    margin-left: -34px; margin-top: -10px; line-height: 20px; }
+  @media (max-width: 640px) {
+    .top-btns button.adjust-btn { display: none; }
+    .handle { display: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -1121,7 +1199,7 @@
       <p class="greeting" id="greeting">Olá, <strong>Senhor</strong></p>
     </div>
     <div class="top-btns" role="group" aria-label="Tema do painel">
-      <button type="button" id="btn-auto" class="on">Automático</button><button type="button" id="btn-day">Dia</button><button type="button" id="btn-night">Noite</button><button type="button" id="btn-glass" class="glass-btn" aria-label="Intensidade do vidro líquido. Toque para alternar entre Líquido e Leve.">Vidro: Líquido</button><button type="button" id="btn-info" class="info-btn" aria-label="Informações e instalação fixa">i</button>
+      <button type="button" id="btn-auto" class="on adjust-hide">Automático</button><button type="button" id="btn-day" class="adjust-hide">Dia</button><button type="button" id="btn-night" class="adjust-hide">Noite</button><button type="button" id="btn-glass" class="glass-btn adjust-hide" aria-label="Intensidade do vidro líquido. Toque para alternar entre Líquido e Leve.">Vidro: Líquido</button><button type="button" id="btn-adjust" class="adjust-btn adjust-hide" aria-label="Ajustar manualmente o tamanho dos painéis">Ajustar</button><button type="button" id="btn-adjust-reset" class="adjust-btn adjust-only">Padrão</button><button type="button" id="btn-adjust-done" class="adjust-btn adjust-only on">Pronto</button><button type="button" id="btn-info" class="info-btn" aria-label="Informações e instalação fixa">i</button>
     </div>
   </div>
   <div class="top-rule"></div>
@@ -1297,6 +1375,15 @@
     </section>
   </div>
 
+  <!-- alças do modo Ajustar (posicionadas em JS sobre as divisórias) -->
+  <div class="handle v" id="h-col1" aria-hidden="true"><span class="grip">&#8596;</span></div>
+  <div class="handle v" id="h-col2" aria-hidden="true"><span class="grip">&#8596;</span></div>
+  <div class="handle v" id="h-side" aria-hidden="true"><span class="grip">&#8596;</span></div>
+  <div class="handle h" id="h-center" aria-hidden="true"><span class="grip">&#8597;</span></div>
+  <div class="handle h" id="h-wx" aria-hidden="true"><span class="grip">&#8597;</span></div>
+  <div class="handle h" id="h-cal" aria-hidden="true"><span class="grip">&#8597;</span></div>
+  <div class="handle h" id="h-bottom" aria-hidden="true"><span class="grip">&#8597;</span></div>
+
 </div>
 
 <div class="overlay" id="focus-overlay" role="dialog" aria-label="Módulo ampliado">
@@ -1389,6 +1476,7 @@
   var fxSummary = "";      /* frase das cotações para a voz */
   var wxUpdatedLabel = ""; /* "21h05" da última leitura boa */
   var suppressClickUntil = 0;
+  var adjusting = false; /* modo Ajustar: alças visíveis, toque de ampliar desligado */
   var reducedMotion = false;
   try {
     reducedMotion = !!(window.matchMedia &&
@@ -1446,12 +1534,13 @@
     var h = now.getHours();
     var day = themeMode === "day" || (themeMode === "auto" && h >= 7 && h < 19);
     document.body.className =
-      (day ? "day" : "") + (glassMode === "lite" ? (day ? " " : "") + "glass-lite" : "");
+      (day ? "day" : "") + (glassMode === "lite" ? (day ? " " : "") + "glass-lite" : "") +
+      (adjusting ? " adjusting" : "");
     var arc = el("day-arc");
     if (arc) { arc.setAttribute("stroke", day ? "#8ce6f5" : "#57d7e8"); }
-    el("btn-auto").className = themeMode === "auto" ? "on" : "";
-    el("btn-day").className = themeMode === "day" ? "on" : "";
-    el("btn-night").className = themeMode === "night" ? "on" : "";
+    el("btn-auto").className = "adjust-hide" + (themeMode === "auto" ? " on" : "");
+    el("btn-day").className = "adjust-hide" + (themeMode === "day" ? " on" : "");
+    el("btn-night").className = "adjust-hide" + (themeMode === "night" ? " on" : "");
     var modeLabel = themeMode === "auto" ? "automático" :
                     themeMode === "day" ? "dia (manual)" : "noite (manual)";
     var text = modeLabel + " · " + (day ? "dia" : "noite");
@@ -1465,7 +1554,7 @@
     var btn = el("btn-glass");
     if (btn) {
       btn.textContent = glassMode === "lite" ? "Vidro: Leve" : "Vidro: Líquido";
-      btn.className = "glass-btn" + (glassMode === "liquid" ? " on" : "");
+      btn.className = "glass-btn adjust-hide" + (glassMode === "liquid" ? " on" : "");
     }
     var note = el("st-glass");
     if (note) {
@@ -2220,15 +2309,13 @@
     } catch (e) { /* sem flex calculado: fica só a altura */ }
     if (card.className.indexOf("recado-card") >= 0 ||
         card.className.indexOf("status-card") >= 0) {
-      var wide = (window.innerWidth || 0) > 860;
-      ph.style.webkitFlex = wide ?
-        (card.className.indexOf("recado-card") >= 0 ? "5" : "2") : "1";
-      ph.style.flex = ph.style.webkitFlex;
       ph.style.marginBottom = "0";
       if (card.className.indexOf("recado-card") >= 0) { ph.style.marginRight = "10px"; }
     }
     card.parentNode.insertBefore(ph, card);
     el("focus-slot").appendChild(card);
+    card.style.height = ""; /* ampliado, a altura é do conteúdo */
+    if (card.id === "cal-card") { el("cal-table").style.height = ""; }
     focusedCard = card;
     focusedPlaceholder = ph;
     el("focus-overlay").className = "overlay open";
@@ -2240,11 +2327,13 @@
     focusedCard = null;
     focusedPlaceholder = null;
     el("focus-overlay").className = "overlay";
+    fitLayout(); /* devolve a altura medida ao cartão */
   }
   var focusCards = document.querySelectorAll("[data-focus]");
   for (var fc = 0; fc < focusCards.length; fc++) {
     (function (card) {
       card.addEventListener("click", function (ev) {
+        if (adjusting) { return; }
         if (new Date().getTime() < suppressClickUntil) { return; }
         if (focusedCard === card) { return; }
         if (isButtonTarget(ev.target, card)) { return; }
@@ -2296,7 +2385,7 @@
     }
   }
   clockCard.addEventListener("touchstart", function (ev) {
-    if (isButtonTarget(ev.target, clockCard)) { return; }
+    if (adjusting || isButtonTarget(ev.target, clockCard)) { return; }
     var t = ev.touches[0];
     dragStart(t.clientX, t.clientY);
   }, false);
@@ -2311,7 +2400,7 @@
     dragEnd();
   }, false);
   clockCard.addEventListener("mousedown", function (ev) {
-    if (isButtonTarget(ev.target, clockCard)) { return; }
+    if (adjusting || isButtonTarget(ev.target, clockCard)) { return; }
     dragStart(ev.clientX, ev.clientY);
   }, false);
   document.addEventListener("mousemove", function (ev) {
@@ -2325,6 +2414,7 @@
   var calCard = el("cal-card");
   var swipeX = null;
   calCard.addEventListener("touchstart", function (ev) {
+    if (adjusting) { swipeX = null; return; }
     swipeX = ev.touches[0].clientX;
   }, false);
   calCard.addEventListener("touchend", function (ev) {
@@ -2576,9 +2666,309 @@
     rotorMin.style.animationDelay = delay;
   }
 
+  /* ---------- preenchimento total + ajuste manual dos painéis ----------
+     Alturas medidas de window.innerHeight (a área realmente visível) e
+     aplicadas em px: no Safari do iOS 9, height:100% conta a área sob
+     as barras e o flex-grow aninhado não estica os cartões — era isso
+     que deixava a faixa morta no meio e cortava a base. As proporções
+     (larguras das colunas, divisões internas, altura da faixa inferior)
+     são ajustáveis arrastando as alças no modo Ajustar, com limites
+     seguros, e ficam guardadas em localStorage. */
+  var LAYOUT_DEFAULT = { l: 29, c: 42, r: 29, wx: 0.528, cal: 0.574,
+                         bottom: 0.155, sideL: 50, centerH: 0.38 };
+  function clampNum(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function copyLayout(s) {
+    return { l: s.l, c: s.c, r: s.r, wx: s.wx, cal: s.cal,
+             bottom: s.bottom, sideL: s.sideL, centerH: s.centerH };
+  }
+  function sanitizeLayout(s) {
+    var d = LAYOUT_DEFAULT, k, v;
+    for (k in d) {
+      v = parseFloat(s[k]);
+      s[k] = isNaN(v) ? d[k] : v;
+    }
+    s.l = clampNum(s.l, 22, 38);
+    s.r = clampNum(s.r, 22, 38);
+    s.c = clampNum(100 - s.l - s.r, 30, 56);
+    var rest = 100 - s.c;
+    s.l = rest * s.l / (s.l + s.r);
+    s.r = rest - s.l;
+    s.wx = clampNum(s.wx, 0.38, 0.66);
+    s.cal = clampNum(s.cal, 0.42, 0.70);
+    s.bottom = clampNum(s.bottom, 0.11, 0.26);
+    s.sideL = clampNum(s.sideL, 36, 64);
+    s.centerH = clampNum(s.centerH, 0.28, 0.50);
+    return s;
+  }
+  var layoutState = copyLayout(LAYOUT_DEFAULT);
+  try {
+    var savedLayout = window.localStorage &&
+      window.localStorage.getItem("jarvis-ajuste");
+    if (savedLayout) { layoutState = sanitizeLayout(JSON.parse(savedLayout)); }
+  } catch (eLayout) { layoutState = copyLayout(LAYOUT_DEFAULT); }
+  function saveLayout() {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem("jarvis-ajuste", JSON.stringify(layoutState));
+      }
+    } catch (e) { /* sem armazenamento: vale nesta sessão */ }
+  }
+  var metrics = null;
+  function setPx(node, prop, px) {
+    if (node) { node.style[prop] = (px === null ? "" : Math.round(px) + "px"); }
+  }
+  function fitLayout() {
+    var W = window.innerWidth || document.documentElement.clientWidth || 0;
+    var H = window.innerHeight || document.documentElement.clientHeight || 0;
+    var wrap = document.querySelector(".wrap");
+    var stage = el("stage");
+    var bottom = document.querySelector(".bottom");
+    var colL = document.querySelector(".col-left");
+    var colC = document.querySelector(".col-center");
+    var colR = document.querySelector(".col-right");
+    var ring = el("ring");
+    var timeEl = document.querySelector(".time");
+    var secEl = document.querySelector(".time .sec");
+    var dateEl = el("dateline");
+    if (W <= 640) { /* telefone: empilha e rola, sem medidas fixas */
+      var clear = [wrap, stage, bottom, colL, colC, colR,
+                   el("wx-card"), el("fx-card"), el("cal-card"),
+                   el("bday-card"), el("clock-card"), el("cal-table")];
+      for (var i = 0; i < clear.length; i++) {
+        setPx(clear[i], "height", null);
+        if (clear[i]) { clear[i].style.width = ""; }
+      }
+      setPx(ring, "width", null); setPx(ring, "height", null);
+      if (timeEl) { timeEl.style.fontSize = ""; }
+      if (secEl) { secEl.style.fontSize = ""; }
+      if (dateEl) { dateEl.style.fontSize = ""; }
+      metrics = null;
+      positionHandles();
+      return;
+    }
+    var padV = 20;
+    try {
+      var cs = window.getComputedStyle(document.body, null);
+      padV = (parseFloat(cs.paddingTop) || 10) +
+             (parseFloat(cs.paddingBottom) || 10);
+    } catch (ePad) { padV = 20; }
+    var wrapH = H - padV;
+    setPx(wrap, "height", wrapH);
+    var wrapW = wrap.offsetWidth;
+    var topH = document.querySelector(".topbar").offsetHeight;
+    var bottomH = clampNum(wrapH * layoutState.bottom,
+                           Math.min(92, wrapH * 0.2),
+                           Math.min(wrapH * 0.26, 140));
+    var stageH = wrapH - topH - 1 - 20 - bottomH;
+    setPx(stage, "height", stageH);
+    setPx(bottom, "height", bottomH);
+    var portrait = W <= 860;
+    var centerH = 0, sideH = stageH, colH = stageH, clockH = stageH;
+    if (portrait) {
+      centerH = stageH * layoutState.centerH;
+      sideH = stageH - centerH;
+      colH = sideH;
+      clockH = centerH - 10; /* gutter de 10px até as colunas de baixo */
+      colC.style.width = "100%"; setPx(colC, "height", centerH);
+      colL.style.width = layoutState.sideL + "%"; setPx(colL, "height", sideH);
+      colR.style.width = (100 - layoutState.sideL) + "%"; setPx(colR, "height", sideH);
+      el("recado-card").style.webkitFlex = String(layoutState.sideL);
+      el("recado-card").style.flex = String(layoutState.sideL);
+      el("status-card").style.webkitFlex = String(100 - layoutState.sideL);
+      el("status-card").style.flex = String(100 - layoutState.sideL);
+    } else {
+      colL.style.width = layoutState.l + "%"; setPx(colL, "height", stageH);
+      colC.style.width = layoutState.c + "%"; setPx(colC, "height", stageH);
+      colR.style.width = layoutState.r + "%"; setPx(colR, "height", stageH);
+      el("recado-card").style.webkitFlex = String(layoutState.l + layoutState.c);
+      el("recado-card").style.flex = String(layoutState.l + layoutState.c);
+      el("status-card").style.webkitFlex = String(layoutState.r);
+      el("status-card").style.flex = String(layoutState.r);
+    }
+    var wxH = (colH - 10) * layoutState.wx;
+    var calH = (colH - 10) * layoutState.cal;
+    setPx(el("wx-card"), "height", wxH);
+    setPx(el("fx-card"), "height", colH - 10 - wxH);
+    setPx(el("cal-card"), "height", calH);
+    setPx(el("bday-card"), "height", colH - 10 - calH);
+    setPx(el("clock-card"), "height", clockH);
+    /* reator dimensionado pela altura/largura disponíveis */
+    var centerW = portrait ? wrapW : wrapW * layoutState.c / 100;
+    var ringSize = clampNum(
+      Math.min(portrait ? 300 : centerW - 64,
+               portrait ? clockH - 30 : clockH - 188),
+      210, portrait ? 300 : 400);
+    setPx(ring, "width", ringSize);
+    setPx(ring, "height", ringSize);
+    if (timeEl) { timeEl.style.fontSize = Math.round(ringSize * 0.215) + "px"; }
+    if (secEl) { secEl.style.fontSize = Math.round(ringSize * 0.078) + "px"; }
+    if (dateEl) {
+      dateEl.style.fontSize = Math.round(clampNum(ringSize * 0.058, 14, 19)) + "px";
+    }
+    /* calendário: a tabela cresce e as células respiram */
+    var calCardEl = el("cal-card");
+    var calHead = calCardEl.querySelector(".cal-head");
+    var calLegend = calCardEl.querySelector(".cal-legend");
+    var tableH = calH - (calHead ? calHead.offsetHeight : 44) -
+                 (calLegend ? calLegend.offsetHeight : 18) - 32;
+    setPx(el("cal-table"), "height", Math.max(120, tableH));
+    metrics = { W: W, H: H, wrapW: wrapW, wrapH: wrapH, topH: topH,
+                bottomH: bottomH, stageH: stageH, stageTop: topH + 11,
+                portrait: portrait, centerH: centerH, sideH: sideH,
+                colH: colH, wxH: wxH, calH: calH };
+    positionHandles();
+  }
+  var fitQueued = false;
+  function scheduleFit() {
+    if (fitQueued) { return; }
+    fitQueued = true;
+    var run = function () { fitQueued = false; fitLayout(); };
+    if (window.requestAnimationFrame) { window.requestAnimationFrame(run); }
+    else { setTimeout(run, 16); }
+  }
+  function placeHandle(id, show, left, top, width, height) {
+    var h = el(id);
+    if (!h) { return; }
+    h.style.display = show ? "block" : "none";
+    if (show) {
+      setPx(h, "left", left); setPx(h, "top", top);
+      setPx(h, "width", width); setPx(h, "height", height);
+    }
+  }
+  function positionHandles() {
+    var ids = ["h-col1", "h-col2", "h-side", "h-center", "h-wx", "h-cal", "h-bottom"];
+    var i;
+    if (!adjusting || !metrics) {
+      for (i = 0; i < ids.length; i++) { placeHandle(ids[i], false); }
+      return;
+    }
+    var m = metrics, s = layoutState;
+    var bottomTop = m.stageTop + m.stageH + 5 - 22;
+    placeHandle("h-bottom", true, 5, bottomTop, m.wrapW - 10, 44);
+    if (m.portrait) {
+      var sideTop = m.stageTop + m.centerH;
+      placeHandle("h-col1", false); placeHandle("h-col2", false);
+      placeHandle("h-side", true, m.wrapW * s.sideL / 100 - 22, sideTop, 44, m.sideH);
+      placeHandle("h-center", true, 5, sideTop - 5 - 22, m.wrapW - 10, 44);
+      placeHandle("h-wx", true, 5, sideTop + m.wxH + 5 - 22,
+                  m.wrapW * s.sideL / 100 - 10, 44);
+      placeHandle("h-cal", true, m.wrapW * s.sideL / 100 + 5,
+                  sideTop + m.calH + 5 - 22,
+                  m.wrapW * (100 - s.sideL) / 100 - 10, 44);
+    } else {
+      placeHandle("h-side", false); placeHandle("h-center", false);
+      placeHandle("h-col1", true, m.wrapW * s.l / 100 - 22, m.stageTop, 44, m.stageH);
+      placeHandle("h-col2", true, m.wrapW * (s.l + s.c) / 100 - 22, m.stageTop, 44, m.stageH);
+      placeHandle("h-wx", true, 5, m.stageTop + m.wxH + 5 - 22,
+                  m.wrapW * s.l / 100 - 10, 44);
+      placeHandle("h-cal", true, m.wrapW * (s.l + s.c) / 100 + 5,
+                  m.stageTop + m.calH + 5 - 22, m.wrapW * s.r / 100 - 10, 44);
+    }
+  }
+  var handleDrag = null;
+  function handleStart(axis, x, y) {
+    if (!metrics) { return; }
+    handleDrag = { axis: axis, x: x, y: y,
+                   state: copyLayout(layoutState), metrics: metrics };
+  }
+  function handleMove(x, y) {
+    if (!handleDrag) { return; }
+    var dx = x - handleDrag.x, dy = y - handleDrag.y;
+    var s = copyLayout(handleDrag.state), m = handleDrag.metrics, total, v;
+    if (handleDrag.axis === "col1") {
+      total = s.l + s.c;
+      v = clampNum(s.l + dx / m.wrapW * 100, 22, 38);
+      v = clampNum(v, total - 56, total - 30);
+      s.l = v; s.c = total - v;
+    } else if (handleDrag.axis === "col2") {
+      total = s.c + s.r;
+      v = clampNum(s.c + dx / m.wrapW * 100, 30, 56);
+      v = clampNum(v, total - 38, total - 22);
+      s.c = v; s.r = total - v;
+    } else if (handleDrag.axis === "side") {
+      s.sideL = clampNum(s.sideL + dx / m.wrapW * 100, 36, 64);
+    } else if (handleDrag.axis === "center") {
+      s.centerH = clampNum(s.centerH + dy / m.stageH, 0.28, 0.50);
+    } else if (handleDrag.axis === "wx") {
+      s.wx = clampNum(s.wx + dy / (m.colH - 10), 0.38, 0.66);
+    } else if (handleDrag.axis === "cal") {
+      s.cal = clampNum(s.cal + dy / (m.colH - 10), 0.42, 0.70);
+    } else if (handleDrag.axis === "bottom") {
+      s.bottom = clampNum(s.bottom - dy / m.wrapH,
+                          Math.max(0.11, 92 / m.wrapH),
+                          Math.min(0.26, 140 / m.wrapH));
+    }
+    layoutState = s;
+    scheduleFit();
+  }
+  function handleEnd() {
+    if (!handleDrag) { return; }
+    handleDrag = null;
+    saveLayout();
+    fitLayout();
+  }
+  (function bindHandles() {
+    var map = { "h-col1": "col1", "h-col2": "col2", "h-side": "side",
+                "h-center": "center", "h-wx": "wx", "h-cal": "cal",
+                "h-bottom": "bottom" };
+    for (var id in map) {
+      (function (node, axis) {
+        if (!node) { return; }
+        node.addEventListener("touchstart", function (ev) {
+          var t = ev.touches[0];
+          handleStart(axis, t.clientX, t.clientY);
+          if (ev.preventDefault) { ev.preventDefault(); }
+          if (ev.stopPropagation) { ev.stopPropagation(); }
+        }, false);
+        node.addEventListener("touchmove", function (ev) {
+          var t = ev.touches[0];
+          handleMove(t.clientX, t.clientY);
+          if (ev.preventDefault) { ev.preventDefault(); }
+          if (ev.stopPropagation) { ev.stopPropagation(); }
+        }, false);
+        node.addEventListener("touchend", function (ev) {
+          handleEnd();
+          if (ev.preventDefault) { ev.preventDefault(); }
+        }, false);
+        node.addEventListener("touchcancel", handleEnd, false);
+        node.addEventListener("mousedown", function (ev) {
+          handleStart(axis, ev.clientX, ev.clientY);
+          if (ev.preventDefault) { ev.preventDefault(); }
+        }, false);
+      })(el(id), map[id]);
+    }
+    document.addEventListener("mousemove", function (ev) {
+      if (handleDrag) { handleMove(ev.clientX, ev.clientY); }
+    }, false);
+    document.addEventListener("mouseup", function () {
+      if (handleDrag) { handleEnd(); }
+    }, false);
+  })();
+  function setAdjusting(on) {
+    adjusting = on;
+    applyTheme(new Date()); /* reaplica classes do corpo com/sem "adjusting" */
+    fitLayout();
+  }
+  el("btn-adjust").onclick = function () { setAdjusting(true); };
+  el("btn-adjust-done").onclick = function () { saveLayout(); setAdjusting(false); };
+  el("btn-adjust-reset").onclick = function () {
+    layoutState = copyLayout(LAYOUT_DEFAULT);
+    saveLayout();
+    fitLayout();
+  };
+  if (window.addEventListener) {
+    window.addEventListener("resize", scheduleFit, false);
+    window.addEventListener("orientationchange", function () {
+      scheduleFit();
+      setTimeout(fitLayout, 300); /* barras do Safari assentam depois */
+    }, false);
+  }
+
   initGlassSheen();
   applyGlass();
   tick();
+  fitLayout();
+  setTimeout(fitLayout, 350);
   runBoot();
   startParticles();
   startFluidityGuard();
